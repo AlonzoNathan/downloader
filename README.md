@@ -48,11 +48,12 @@ Then open the app at https://alonzonathan.github.io/downloader/ or http://127.0.
 
 ## "Sign in to confirm you're not a bot"
 
-YouTube sometimes asks for this, especially after many downloads in a row. Start the server with the sign-in from a browser where you're logged in to YouTube (Firefox works best):
+YouTube sometimes asks for this, especially after many downloads in a row. In the app, set **Sign in with** to the browser you're signed in to YouTube with, then click **Retry** on the failed download.
 
-```powershell
-$env:COOKIES_BROWSER="firefox"; python server.py
-```
+- **Firefox** works best.
+- **Chrome and Edge** lock and encrypt their sign-in data on Windows. If the app says it couldn't read it, close that browser completely (check the system tray too) and Retry, or use Firefox.
+
+You can also set a default when running from source: `$env:COOKIES_BROWSER="firefox"; python server.py`
 
 ## Notes
 

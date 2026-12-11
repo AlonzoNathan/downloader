@@ -1,8 +1,8 @@
 """Local YouTube downloader: open http://127.0.0.1:8130 (or the GitHub Pages app), paste a link,
 file lands in ~/Downloads.
 Run:  python server.py   (or Downloader.exe, built with build.bat)
-If YouTube says "Sign in to confirm you're not a bot":
-      $env:COOKIES_BROWSER="firefox"; python server.py   (browser where you're logged in to YouTube)
+If YouTube says "Sign in to confirm you're not a bot": pick your browser under "Sign in with" in the app
+(or set a default: $env:COOKIES_BROWSER="firefox"; python server.py).
 """
 import gc, glob, json, os, shutil, subprocess, sys, threading, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -32,12 +32,13 @@ if not FFMPEG:
 VIDEO_EXTS = {"mp4": ["vcodec:h264", "ext:mp4:m4a"], "mkv": [], "webm": ["ext:webm:webm"]}
 AUDIO_EXTS = {"mp3", "m4a", "opus", "wav", "flac"}
 AUDIO_KBPS = {"best", "320", "192", "128"}
+BROWSERS = {"firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium"}  # "Sign in with" choices
 
 jobs = {}  # ponytail: in-memory, lost on restart; fine for a personal tool
 partials = {}  # job id -> temp files yt-dlp is writing, deleted if the job is stopped
 
 
-def base_opts():
+def base_opts(browser=None):
     opts = {
         "noplaylist": True,
         "quiet": True,
@@ -51,15 +52,28 @@ def base_opts():
         # YouTube needs a JS runtime to unlock formats; yt-dlp only tries deno by default
         "js_runtimes": {"node": {}, "deno": {}},
     }
-    # YouTube sometimes demands sign-in; set COOKIES_BROWSER=firefox (or edge/chrome) to use your own session
-    if browser := os.environ.get("COOKIES_BROWSER"):
+    # YouTube sometimes demands sign-in: use the session of a browser you're signed in to YouTube with
+    if browser := browser or os.environ.get("COOKIES_BROWSER"):
         opts["cookiesfrombrowser"] = (browser,)
     return opts
 
 
-def lookup(url):
+def friendly(e, browser):
+    """yt-dlp's error, reworded for the two problems people actually hit."""
+    msg = str(e).splitlines()[-1].removeprefix("ERROR: ")
+    if "Sign in to confirm" in msg:
+        return ("YouTube wants you to sign in. Under \"Sign in with\", pick the browser you use YouTube in, "
+                "then click Retry." if not browser else
+                f"YouTube still wants a sign-in. Make sure you're signed in to YouTube in {browser.title()}, then Retry.")
+    if browser and any(w in msg.lower() for w in ("cookie", "decrypt", "database", "keyring")):
+        return (f"Couldn't read {browser.title()}'s sign-in. Close {browser.title()} completely and click Retry, "
+                f"or pick another browser. ({msg[:160]})")
+    return msg
+
+
+def lookup(url, browser=None):
     """Title, thumbnail and the video heights this link really has."""
-    with yt_dlp.YoutubeDL(base_opts()) as ydl:
+    with yt_dlp.YoutubeDL(base_opts(browser)) as ydl:
         info = ydl.extract_info(url, download=False, process=False)
     heights = sorted({f["height"] for f in info.get("formats") or [] if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
     return {"title": info.get("title"), "thumbnail": info.get("thumbnail"), "uploader": info.get("uploader"),
@@ -152,7 +166,7 @@ def to_recycle_bin(path):
                    env={**os.environ, "DL_FILE": path}, check=True, capture_output=True)
 
 
-def run(job_id, url, extra):
+def run(job_id, url, extra, browser=None):
     job = jobs[job_id]
 
     def hook(d):
@@ -174,7 +188,7 @@ def run(job_id, url, extra):
             stage = "merging" if d["postprocessor"] == "Merger" else "converting"
             job.update(stage=stage, progress=100, speed=0, eta=None)
 
-    opts = {**base_opts(), **extra, "outtmpl": str(DOWNLOADS / "%(title)s.%(ext)s"),
+    opts = {**base_opts(browser), **extra, "outtmpl": str(DOWNLOADS / "%(title)s.%(ext)s"),
             "progress_hooks": [hook], "postprocessor_hooks": [post_hook]}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -197,7 +211,7 @@ def run(job_id, url, extra):
         if job.get("cancel") or isinstance(e, yt_dlp.utils.DownloadCancelled):
             job.update(status="stopped", stage="stopped", speed=0, eta=None)
         else:
-            job.update(status="error", stage="error", error=str(e).splitlines()[-1])
+            job.update(status="error", stage="error", error=friendly(e, browser))
     # clean up outside the except block, once the error (and the open file it holds) is released
     if job["status"] in ("stopped", "error"):
         remove_partials(job_id)
@@ -250,17 +264,24 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin_ok():
             return self.send(403, {"error": "origin not allowed"})
         n = int(self.headers.get("Content-Length", 0))
-        body = json.loads(self.rfile.read(n) or b"{}")
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+            assert isinstance(body, dict)
+        except (ValueError, AssertionError):
+            return self.send(400, {"error": "Bad request"})
 
         if self.path in ("/info", "/download"):
             url = str(body.get("url", "")).strip()
             if not url.startswith(("http://", "https://")):
                 return self.send(400, {"error": "Paste a full http(s) link"})
+            browser = str(body.get("cookies") or "")
+            if browser and browser not in BROWSERS:
+                return self.send(400, {"error": "Unknown browser"})
             if self.path == "/info":
                 try:
-                    return self.send(200, lookup(url))
+                    return self.send(200, lookup(url, browser))
                 except Exception as e:
-                    return self.send(400, {"error": str(e).splitlines()[-1]})
+                    return self.send(400, {"error": friendly(e, browser)})
             kind, ext, quality = body.get("kind", "video"), body.get("ext", "mp4"), str(body.get("quality", "best"))
             ok = (kind == "video" and ext in VIDEO_EXTS and (quality == "best" or quality.isdigit())) or \
                  (kind == "audio" and ext in AUDIO_EXTS and quality in AUDIO_KBPS)
@@ -269,8 +290,9 @@ class Handler(BaseHTTPRequestHandler):
             extra, label = choice_opts(kind, ext, quality)
             job_id = uuid.uuid4().hex[:8]
             jobs[job_id] = {"url": url, "status": "downloading", "stage": "fetching", "progress": 0,
-                            "parts": 1, "kind": kind, "label": label}
-            threading.Thread(target=run, args=(job_id, url, extra), daemon=True).start()
+                            "parts": 1, "kind": kind, "label": label,
+                            "req": {"url": url, "kind": kind, "ext": ext, "quality": quality}}  # for Retry
+            threading.Thread(target=run, args=(job_id, url, extra, browser), daemon=True).start()
             return self.send(200, {"id": job_id})
 
         # actions work on files we downloaded ourselves, never a path the page supplies

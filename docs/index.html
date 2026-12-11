@@ -135,6 +135,11 @@
     </div>
     <label class="pick">Format <select id="ext"></select></label>
     <label class="pick">Quality <select id="quality"></select></label>
+    <label class="pick" title="Only needed if YouTube says to sign in: uses your sign-in from that browser">Sign in with
+      <select id="cookies">
+        <option value="">Off</option><option value="firefox">Firefox</option><option value="chrome">Chrome</option>
+        <option value="edge">Edge</option><option value="brave">Brave</option><option value="opera">Opera</option>
+      </select></label>
     <span id="probe" role="status"></span>
   </div>
   <div id="preview" hidden><img alt=""><div><b></b><span></span></div></div>
@@ -180,6 +185,8 @@
   };
   $('ext').onchange = () => { pref.ext = $('ext').value; fillPickers(); };
   $('quality').onchange = () => { pref.quality = $('quality').value; fillPickers(); };
+  $('cookies').value = pref.cookies || '';
+  $('cookies').onchange = () => { pref.cookies = $('cookies').value; localStorage.dlPref = JSON.stringify(pref); };
 
   // look up the link's real qualities shortly after it is pasted or typed
   let lookupTimer, lookupSeq = 0;
@@ -192,7 +199,7 @@
     lookupTimer = setTimeout(async () => {
       const seq = ++lookupSeq;
       $('probe').textContent = 'Checking qualities…'; $('probe').className = 'busy';
-      const r = await post('/info', { url }), j = await r.json();
+      const r = await post('/info', { url, cookies:pref.cookies }), j = await r.json();
       if (seq !== lookupSeq || $('url').value.trim() !== url) return;  // a newer link replaced this one
       $('probe').className = '';
       if (!r.ok) return $('probe').textContent = 'Could not check qualities';
@@ -209,7 +216,7 @@
 
   async function start(url) {
     $('msg').textContent = '';
-    const r = await post('/download', { url, kind:pref.kind, ext:pref.ext, quality:pref.quality });
+    const r = await post('/download', { url, kind:pref.kind, ext:pref.ext, quality:pref.quality, cookies:pref.cookies });
     const j = await r.json();
     if (!r.ok) return $('msg').textContent = j.error;
     $('url').value = ''; $('url').dispatchEvent(new Event('input'));
@@ -231,6 +238,12 @@
       const act = e.target.dataset.act;
       if (!act) return;
       if (act === 'delete' && !confirm('Move this video to the Recycle Bin?')) return;
+      if (act === 'retry') {  // same link and choices, with the current "Sign in with" setting
+        const r = await post('/download', { ...lastJobs[id].req, cookies:pref.cookies });
+        if (r.ok) await post('/remove', { id });
+        else $('msg').textContent = (await r.json()).error;
+        return refresh();
+      }
       const r = await post('/' + act, { id });
       const j = await r.json();
       $('msg').textContent = r.ok ? '' : j.error;
@@ -263,7 +276,7 @@
     const btn = (act, text, cls = '') => `<button class="act ${cls}" type="button" data-act="${act}">${text}</button>`;
     const acts = j.status === 'downloading' ? (j.cancel ? '' : btn('stop', 'Stop', 'bad'))
       : j.status === 'done' ? btn('reveal', 'Show in folder', 'ok') + btn('delete', 'Delete file', 'bad') + btn('remove', 'Remove')
-      : btn('remove', 'Remove');
+      : (j.status === 'error' && j.req ? btn('retry', 'Retry', 'ok') : '') + btn('remove', 'Remove');
     if (q('.actions').dataset.acts !== acts) { q('.actions').innerHTML = acts; q('.actions').dataset.acts = acts; }
 
     const left = q('.left'), right = q('.right');
@@ -285,6 +298,7 @@
     }
   }
 
+  let lastJobs = {};
   async function refresh() {
     let jobs;
     try { jobs = await (await fetch(API + '/jobs')).json(); }
@@ -292,6 +306,7 @@
     $('offline').hidden = !!jobs;
     document.querySelector('.go').disabled = !jobs;
     if (!jobs) return;
+    lastJobs = jobs;
     const ids = Object.keys(jobs);
     if (ids.length) $('list').querySelector('.empty')?.remove();
     ids.forEach(id => paint(id, jobs[id]));
