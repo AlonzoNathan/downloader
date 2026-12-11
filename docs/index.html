@@ -135,7 +135,7 @@
     </div>
     <label class="pick">Format <select id="ext"></select></label>
     <label class="pick">Quality <select id="quality"></select></label>
-    <label class="pick" title="Only needed if YouTube says to sign in: uses your sign-in from that browser">Sign in with
+    <label class="pick" id="signin" title="Only needed if YouTube says to sign in: uses your sign-in from that browser">Sign in with
       <select id="cookies">
         <option value="">Off</option><option value="firefox">Firefox</option><option value="chrome">Chrome</option>
         <option value="edge">Edge</option><option value="brave">Brave</option><option value="opera">Opera</option>
@@ -149,9 +149,24 @@
 </main>
 <script>
   const $ = id => document.getElementById(id);
-  // served by the helper itself, or from github.io talking to the helper on this PC
-  const API = location.port === '8130' ? '' : 'http://127.0.0.1:8130';
-  const post = (path, data) => fetch(API + path, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(data) });
+  // github.io talks to the helper on this PC; otherwise the page came from the server it uses (PC or cloud)
+  const API = location.hostname.endsWith('github.io') ? 'http://127.0.0.1:8130' : '';
+  let CLOUD = false;
+  fetch(API + '/config').then(r => r.json()).then(c => { CLOUD = c.cloud; $('signin').hidden = CLOUD; }).catch(() => {});
+  const hdrs = () => ({ 'Content-Type':'application/json', 'X-Password':localStorage.dlPass || '' });
+  let gaveUp = false;  // cancelled the prompt: stop asking until the page is reloaded
+  const askPass = () => {
+    if (gaveUp) return;
+    const p = prompt('Password for this downloader:');
+    if (p == null) { gaveUp = true; $('msg').textContent = 'Password needed. Reload the page to enter it.'; }
+    else localStorage.dlPass = p;
+  };
+  const post = async (path, data) => {
+    const r = await fetch(API + path, { method:'POST', headers:hdrs(), body:JSON.stringify(data) });
+    if (r.status === 401) askPass();
+    return r;
+  };
+  const saved = new Set();  // cloud: finished files already sent to this device
   const bytes = n => !n ? '0 B' : n < 1e3 ? n + ' B' : n < 1e6 ? (n/1e3).toFixed(0) + ' KB' : n < 1e9 ? (n/1e6).toFixed(1) + ' MB' : (n/1e9).toFixed(2) + ' GB';
   const clock = s => s == null ? '--:--' : `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
   const STEPS = { 1:['fetching','download','done'], 2:['fetching','video','audio','merging','done'], audio:['fetching','download','converting','done'] };
@@ -238,6 +253,7 @@
       const act = e.target.dataset.act;
       if (!act) return;
       if (act === 'delete' && !confirm('Move this video to the Recycle Bin?')) return;
+      if (act === 'save') return saveFile(lastJobs[id]);
       if (act === 'retry') {  // same link and choices, with the current "Sign in with" setting
         const r = await post('/download', { ...lastJobs[id].req, cookies:pref.cookies });
         if (r.ok) await post('/remove', { id });
@@ -275,13 +291,16 @@
     q('.fill').style.width = (j.status === 'error' ? 100 : j.progress) + '%';
     const btn = (act, text, cls = '') => `<button class="act ${cls}" type="button" data-act="${act}">${text}</button>`;
     const acts = j.status === 'downloading' ? (j.cancel ? '' : btn('stop', 'Stop', 'bad'))
-      : j.status === 'done' ? btn('reveal', 'Show in folder', 'ok') + btn('delete', 'Delete file', 'bad') + btn('remove', 'Remove')
+      : j.status === 'done' ? (j.token ? btn('save', 'Save again', 'ok') : btn('reveal', 'Show in folder', 'ok'))
+          + btn('delete', j.token ? 'Delete from server' : 'Delete file', 'bad') + btn('remove', 'Remove')
       : (j.status === 'error' && j.req ? btn('retry', 'Retry', 'ok') : '') + btn('remove', 'Remove');
     if (q('.actions').dataset.acts !== acts) { q('.actions').innerHTML = acts; q('.actions').dataset.acts = acts; }
 
     const left = q('.left'), right = q('.right');
     if (j.status === 'done') {
       left.innerHTML = `<b>100%</b>Saved`; right.textContent = '';
+      // cloud: send the finished file to this device once (only jobs this page watched finish)
+      if (j.token && !saved.has(id) && watching.has(id)) { saved.add(id); saveFile(j); }
     } else if (j.status === 'error') {
       left.innerHTML = `<b>Failed</b>`; right.textContent = '';
       q('.err').hidden = false; q('.err').textContent = j.error;
@@ -298,15 +317,22 @@
     }
   }
 
-  let lastJobs = {};
+  function saveFile(j) {
+    const a = document.createElement('a'); a.href = API + '/file/' + j.token; a.download = ''; a.click();
+  }
+  let lastJobs = {}, watching = new Set();
   async function refresh() {
     let jobs;
-    try { jobs = await (await fetch(API + '/jobs')).json(); }
-    catch { jobs = null; }
+    try {
+      const r = await fetch(API + '/jobs', { headers:hdrs() });
+      if (r.status === 401) { askPass(); return; }
+      jobs = await r.json();
+    } catch { jobs = null; }
     $('offline').hidden = !!jobs;
     document.querySelector('.go').disabled = !jobs;
     if (!jobs) return;
     lastJobs = jobs;
+    for (const id in jobs) if (jobs[id].status === 'downloading') watching.add(id);
     const ids = Object.keys(jobs);
     if (ids.length) $('list').querySelector('.empty')?.remove();
     ids.forEach(id => paint(id, jobs[id]));

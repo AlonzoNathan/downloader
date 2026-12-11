@@ -1,0 +1,9 @@
+# Render Blueprint: New > Blueprint > pick this repo. It asks for PASSWORD.
+services:
+  - type: web
+    name: downloader
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PASSWORD
+        sync: false

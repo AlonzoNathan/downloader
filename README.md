@@ -40,10 +40,30 @@ python server.py
 
 Then open the app at https://alonzonathan.github.io/downloader/ or http://127.0.0.1:8130. Keep the helper window open while you use it. The first time you use the website version, your browser may ask to allow access to your local network. Click **Allow** so the page can reach the helper.
 
+## Your own cloud copy (use it from any device)
+
+Run the downloader on a free [Render](https://render.com) server, and you can use it from Chrome on any computer or phone. The file downloads straight to whatever device you're on.
+
+1. Sign up at render.com with your GitHub account.
+2. Click **New → Blueprint**, pick this repo, and type a **PASSWORD** when asked. Anyone with the link needs this password.
+3. When it's built, open the `https://downloader-….onrender.com` address Render shows you and enter your password.
+
+Expect a few things:
+
+- **YouTube blocks most cloud servers** with "Sign in to confirm you're not a bot". To get past it, give the server your YouTube cookies:
+  1. In Chrome, install a cookies.txt exporter extension (for example "Get cookies.txt LOCALLY").
+  2. Open youtube.com while signed in, and export the cookies for youtube.com.
+  3. In Render, open your service, then **Environment → Secret Files**. Add a file named `cookies.txt` with what you exported, and save.
+
+  The server then acts as your YouTube account, so use a spare Google account rather than your main one. Export a fresh file when they expire.
+- **The free server sleeps** after 15 minutes without use. The first visit then takes about a minute to wake it.
+- **Files are kept on the server for an hour**, then deleted.
+
 ## Project layout
 
 - `server.py`: the helper that does the downloads
 - `docs/index.html`: the app, served both by GitHub Pages and by the helper
+- `Dockerfile`, `render.yaml`: the cloud copy
 - `build.bat`: builds `dist\Downloader.exe` (needs `python -m pip install pyinstaller` too)
 
 ## "Sign in to confirm you're not a bot"
