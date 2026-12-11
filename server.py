@@ -60,14 +60,21 @@ def base_opts(browser=None):
 
 def friendly(e, browser):
     """yt-dlp's error, reworded for the two problems people actually hit."""
-    msg = str(e).splitlines()[-1].removeprefix("ERROR: ")
+    msg = str(e).splitlines()[-1]
+    while msg.startswith("ERROR: "):  # yt-dlp sometimes doubles it
+        msg = msg[7:]
     if "Sign in to confirm" in msg:
         return ("YouTube wants you to sign in. Under \"Sign in with\", pick the browser you use YouTube in, "
                 "then click Retry." if not browser else
                 f"YouTube still wants a sign-in. Make sure you're signed in to YouTube in {browser.title()}, then Retry.")
     if browser and any(w in msg.lower() for w in ("cookie", "decrypt", "database", "keyring")):
-        return (f"Couldn't read {browser.title()}'s sign-in. Close {browser.title()} completely and click Retry, "
-                f"or pick another browser. ({msg[:160]})")
+        name = browser.title()
+        if browser == "firefox":
+            return f"Couldn't read Firefox's sign-in. Open Firefox once, sign in to YouTube, then Retry. ({msg[:160]})"
+        # Chromium browsers lock the file while any window is open and encrypt it against other apps
+        return (f"Couldn't read {name}'s sign-in. {name} locks it while any {name} window is open (this page too, "
+                f"if it's open in {name}), and often encrypts it so other apps can't read it. Most reliable fix: "
+                f"sign in to YouTube in Firefox, set \"Sign in with\" to Firefox, then Retry.")
     return msg
 
 
