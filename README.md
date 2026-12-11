@@ -2,7 +2,9 @@
 
 A small local web app for downloading videos to your computer. Paste a link, pick the format and quality, and click **Download**. The file goes straight to your Downloads folder.
 
-It runs on your own PC. A tiny Python server uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) to do the downloading, and the page talks to it at `http://127.0.0.1:8130`.
+**Website:** https://alonzonathan.github.io/downloader/ · **App:** https://alonzonathan.github.io/downloader/app/
+
+Browsers can't save YouTube videos on their own, so the downloading is done by a small helper (`server.py`, using [yt-dlp](https://github.com/yt-dlp/yt-dlp)) running on your PC. Start the helper, then use the app on the website or at `http://127.0.0.1:8130`. Both are the same page.
 
 ## Features
 
@@ -31,7 +33,13 @@ Double-click `start.bat`, or:
 python server.py
 ```
 
-Then open http://127.0.0.1:8130. Keep the window open while you use it.
+Then open the app at https://alonzonathan.github.io/downloader/app/ or http://127.0.0.1:8130. Keep the helper window open while you use it. The first time you use the website version, your browser may ask to allow access to your local network. Click **Allow** so the page can reach the helper.
+
+## Project layout
+
+- `server.py`: the helper that does the downloads
+- `docs/index.html`: the landing page (GitHub Pages)
+- `docs/app/index.html`: the app, served both by GitHub Pages and by the helper
 
 ## "Sign in to confirm you're not a bot"
 
@@ -43,6 +51,6 @@ $env:COOKIES_BROWSER="firefox"; python server.py
 
 ## Notes
 
-- Only reachable from your own computer (it listens on `127.0.0.1`), and other websites can't trigger downloads.
+- The helper is only reachable from your own computer (it listens on `127.0.0.1`). Only its own page and the GitHub Pages app may control it; other websites are refused. If you fork this, change `ALLOWED_ORIGINS` in `server.py` to your own `https://<you>.github.io`.
 - Show in folder and Delete file use Windows Explorer and the Recycle Bin, so those two buttons are Windows-only.
 - Only download videos you have the right to save. YouTube's Terms of Service don't allow downloading most videos.

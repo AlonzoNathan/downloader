@@ -1,4 +1,5 @@
-"""Local YouTube downloader: open http://localhost:8130, paste a link, file lands in ~/Downloads.
+"""Local YouTube downloader: open http://127.0.0.1:8130 (or the GitHub Pages app), paste a link,
+file lands in ~/Downloads.
 Run:  python server.py
 If YouTube says "Sign in to confirm you're not a bot":
       $env:COOKIES_BROWSER="firefox"; python server.py   (browser where you're logged in to YouTube)
@@ -10,6 +11,9 @@ from pathlib import Path
 import yt_dlp
 
 HERE = Path(__file__).parent
+PAGE = HERE / "docs" / "app" / "index.html"  # same page GitHub Pages serves
+# websites allowed to drive this helper: itself, and the GitHub Pages copy of the app
+ALLOWED_ORIGINS = {"http://127.0.0.1:8130", "http://localhost:8130", "https://alonzonathan.github.io"}
 DOWNLOADS = Path.home() / "Downloads"
 try:  # pip install imageio-ffmpeg bundles an ffmpeg binary
     import imageio_ffmpeg
@@ -193,17 +197,41 @@ def run(job_id, url, extra):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def origin_ok(self):
+        # no Origin header = not a browser page (e.g. curl); otherwise it must be one we trust
+        origin = self.headers.get("Origin")
+        return origin is None or origin in ALLOWED_ORIGINS
+
+    def cors(self):
+        origin = self.headers.get("Origin")
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
+        self.cors()
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")  # always serve the latest page
         self.end_headers()
         self.wfile.write(data)
 
+    def do_OPTIONS(self):
+        # browser permission check before the github.io page may POST JSON or reach this PC
+        if not self.origin_ok():
+            return self.send(403, {"error": "origin not allowed"})
+        self.send_response(204)
+        self.cors()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.end_headers()
+
     def do_GET(self):
         if self.path == "/":
-            return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if self.path == "/jobs":
             return self.send(200, jobs)
         self.send(404, {"error": "not found"})
@@ -212,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
         # other sites can't send this content type cross-origin without a CORS preflight we never allow
         if self.headers.get("Content-Type") != "application/json":
             return self.send(415, {"error": "JSON only"})
+        if not self.origin_ok():
+            return self.send(403, {"error": "origin not allowed"})
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
 

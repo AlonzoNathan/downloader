@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT Downloader: paste a link, pick a format, done</title>
+<meta name="description" content="A small local web app for Windows. Paste a link, pick MP4, MP3 or another format and a quality, and it saves to your Downloads folder.">
+<style>
+  :root {
+    --bg:#0b0b0c; --fg:#f3f1ec; --muted:#9a978f; --line:#232326; --card:#141416; --card2:#1b1b1e;
+    --c1:#c9b8f2; --c2:#e6eedf; --c3:#f6e04a; --c4:#ff6a2b; --ok:#9be37a; --ink:#111;
+  }
+  [data-theme="light"] { --bg:#f6f4ef; --fg:#121212; --muted:#5d5a53; --line:#dedad1; --card:#fff; --card2:#efece5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  a { color:inherit; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 24px; }
+  code, .mono { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; }
+
+  header { position:sticky; top:0; z-index:10; background:color-mix(in srgb,var(--bg) 85%,transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  header .wrap { display:flex; align-items:center; gap:24px; height:60px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; text-decoration:none; }
+  .logo { width:28px; height:28px; border-radius:8px; background:var(--c4); display:grid; place-items:center; }
+  .logo svg { width:16px; height:16px; }
+  nav { margin-left:auto; display:flex; gap:20px; }
+  nav a { text-decoration:none; color:var(--muted); font-size:14px; }
+  nav a:hover { color:var(--fg); }
+  .toggle { border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:999px; padding:6px 14px; cursor:pointer; font:inherit; font-size:13px; }
+
+  .eyebrow { display:inline-flex; align-items:center; gap:8px; font:12px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .eyebrow::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--c4); box-shadow:0 0 10px var(--c4); }
+  h1 { font-size:clamp(40px,6vw,70px); line-height:1; letter-spacing:-.03em; margin:16px 0; }
+  h2 { font-size:clamp(30px,4vw,46px); line-height:1.05; letter-spacing:-.02em; margin:12px 0; }
+  .lede { color:var(--muted); font-size:18px; max-width:46ch; }
+  .sub { color:var(--muted); max-width:62ch; }
+  .btns { display:flex; gap:12px; margin-top:28px; flex-wrap:wrap; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:12px 20px; border-radius:12px; font-weight:600; text-decoration:none; border:1px solid var(--line); background:var(--card); }
+  .btn.primary { background:var(--c4); color:var(--ink); border-color:var(--c4); }
+  .btn:hover { filter:brightness(1.06); }
+  .note { margin-top:14px; font-size:13px; color:var(--muted); }
+
+  .hero { padding:64px 0 32px; display:grid; grid-template-columns:1fr 1.05fr; gap:48px; align-items:center; }
+
+  /* app mockup */
+  .app { border-radius:20px; border:1px solid var(--line); background:#0f0f11; color:#f3f1ec; box-shadow:0 40px 90px -40px #000; overflow:hidden; font-size:14px; }
+  .app .bar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid #232326; background:#141416; }
+  .app .dot { width:10px; height:10px; border-radius:50%; background:#2c2c30; }
+  .app .addr { margin-left:10px; flex:1; padding:4px 12px; border-radius:8px; background:#1b1b1e; color:#8f8c85; font:12px ui-monospace,monospace; }
+  .app .body { padding:18px; display:grid; gap:12px; }
+  .m-input { display:flex; gap:8px; padding:6px; border:1px solid #ff6a2b; border-radius:14px; background:#141416; box-shadow:0 0 0 4px #ff6a2b1f; }
+  .m-input span { flex:1; padding:8px 10px; color:#f3f1ec; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; }
+  .m-input b { padding:8px 14px; border-radius:10px; background:#ff6a2b; color:#111; font-size:13px; }
+  .m-opts { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; }
+  .m-opts span { padding:6px 10px; border-radius:10px; background:#141416; border:1px solid #26262a; color:#8f8c85; }
+  .m-opts .on { background:#f6e04a; color:#111; border-color:#f6e04a; font-weight:600; }
+  .m-opts em { font-style:normal; color:#f3f1ec; font-weight:600; margin-left:6px; }
+  .m-job { display:grid; grid-template-columns:110px 1fr; gap:12px; padding:10px; border-radius:16px; background:#141416; border:1px solid #26262a; }
+  .m-thumb { aspect-ratio:16/9; border-radius:10px; position:relative; overflow:hidden; }
+  .m-thumb.a { background:linear-gradient(135deg,#3b2a6e,#ff6a2b); }
+  .m-thumb.b { background:linear-gradient(135deg,#0f4c5c,#9be37a); }
+  .m-thumb::after { content:"▶"; position:absolute; inset:0; display:grid; place-items:center; color:#fff9; font-size:18px; }
+  .m-info { min-width:0; display:grid; gap:6px; }
+  .m-title { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .m-meta { color:#8f8c85; font-size:11px; }
+  .m-steps { display:flex; gap:4px; }
+  .m-steps i { font:10px ui-monospace,monospace; font-style:normal; padding:2px 7px; border-radius:999px; border:1px solid #26262a; color:#8f8c85; }
+  .m-steps .p { color:#9be37a; border-color:#9be37a55; }
+  .m-steps .n { background:#f6e04a; color:#111; border-color:#f6e04a; }
+  .m-track { height:8px; border-radius:999px; background:#1b1b1e; overflow:hidden; }
+  .m-fill { height:100%; border-radius:inherit; background:linear-gradient(90deg,#ff6a2b,#f6e04a); position:relative; box-shadow:0 0 14px #ff6a2b88; animation:grow 6s ease-in-out infinite; }
+  .m-fill::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(-45deg,#ffffff33 0 8px,transparent 8px 16px); background-size:22.6px 100%; animation:stripes .8s linear infinite; }
+  .m-fill.done { width:100%; background:#9be37a; box-shadow:none; animation:none; }
+  .m-fill.done::after { display:none; }
+  @keyframes grow { 0% { width:8%; } 80%,100% { width:92%; } }
+  @keyframes stripes { to { background-position:22.6px 0; } }
+  .m-stats { display:flex; justify-content:space-between; font:11px ui-monospace,monospace; color:#8f8c85; }
+  .m-stats b { color:#f3f1ec; font-size:14px; margin-right:6px; }
+
+  section { padding:72px 0; }
+  .bento { display:grid; grid-template-columns:repeat(6,1fr); gap:16px; margin-top:36px; }
+  .card { border-radius:20px; padding:24px; color:var(--ink); min-height:220px; position:relative; overflow:hidden; }
+  .card .tag { font:12px ui-monospace,monospace; opacity:.7; }
+  .card h3 { font-size:24px; margin:8px 0; letter-spacing:-.01em; }
+  .card p { margin:0; max-width:44ch; }
+  .card.a { grid-column:span 3; background:var(--c1); }
+  .card.b { grid-column:span 3; background:var(--c2); }
+  .card.c { grid-column:span 4; background:var(--c3); }
+  .card.d { grid-column:span 2; background:var(--c4); }
+  .card.e { grid-column:span 2; background:var(--card); color:var(--fg); border:1px solid var(--line); }
+  .card.f { grid-column:span 4; background:var(--card); color:var(--fg); border:1px solid var(--line); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; }
+  .chips span { font:12px ui-monospace,monospace; padding:4px 10px; border-radius:999px; background:#0000001a; }
+  .card.e .chips span, .card.f .chips span { background:var(--card2); }
+  .q { display:flex; flex-direction:column; gap:4px; margin-top:16px; max-width:220px; font:13px ui-monospace,monospace; }
+  .q span { padding:5px 10px; border-radius:8px; background:#0000000f; }
+  .q span.sel { background:var(--ink); color:var(--c3); }
+
+  .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:36px; counter-reset:s; }
+  .step { border:1px solid var(--line); background:var(--card); border-radius:20px; padding:24px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .step::before { counter-increment:s; content:"0" counter(s); font:12px ui-monospace,monospace; color:var(--muted); }
+  .step h3 { margin:0; }
+  .step p { margin:0; color:var(--muted); font-size:15px; }
+  .code { position:relative; margin-top:auto; }
+  .code pre { margin:0; padding:12px 14px; padding-right:64px; border-radius:12px; background:var(--card2); border:1px solid var(--line); overflow-x:auto; font-size:13px; }
+  .copy { position:absolute; top:7px; right:7px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); font:12px system-ui,sans-serif; cursor:pointer; }
+
+  .faq { margin-top:28px; display:grid; gap:10px; max-width:820px; }
+  details { border:1px solid var(--line); background:var(--card); border-radius:16px; padding:16px 20px; }
+  summary { cursor:pointer; font-weight:600; list-style:none; display:flex; justify-content:space-between; gap:12px; }
+  summary::after { content:"+"; color:var(--muted); font-size:20px; line-height:1; }
+  details[open] summary::after { content:"–"; }
+  details p { color:var(--muted); margin:10px 0 0; }
+
+  .cta { border-radius:28px; background:var(--c4); color:var(--ink); padding:48px; display:flex; justify-content:space-between; align-items:center; gap:24px; flex-wrap:wrap; }
+  .cta h2 { margin:0 0 6px; }
+  .cta p { margin:0; opacity:.8; }
+  .cta .btn { background:var(--ink); color:#f3f1ec; border-color:var(--ink); }
+  .cta .btn.alt { background:transparent; color:var(--ink); border-color:#0004; }
+
+  footer { border-top:1px solid var(--line); padding:28px 0; color:var(--muted); font-size:14px; margin-top:72px; }
+  footer .wrap { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+
+  @media (max-width:860px) {
+    nav { display:none; }
+    .toggle { margin-left:auto; }
+    .hero { grid-template-columns:1fr; padding-top:40px; }
+    .bento > .card { grid-column:span 6; }
+    .steps { grid-template-columns:1fr; }
+    .cta { padding:32px; }
+  }
+  @media (prefers-reduced-motion:reduce) { .m-fill, .m-fill::after { animation:none; width:62%; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M3 14h10"/></svg></span>YT Downloader</a>
+    <nav aria-label="Page sections">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="app/">Open app</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/AlonzoNathan/downloader">GitHub</a>
+    </nav>
+    <button class="toggle" id="theme" type="button">Light</button>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="hero">
+    <div>
+      <span class="eyebrow">Free · runs on your PC</span>
+      <h1>Paste a link. Pick a format. Done.</h1>
+      <p class="lede">A small downloader that runs in your browser and saves straight to your Downloads folder. Video or audio, any quality the video has.</p>
+      <div class="btns">
+        <a class="btn primary" href="app/">Open the app</a>
+        <a class="btn" href="https://github.com/AlonzoNathan/downloader/archive/refs/heads/main.zip">Download the helper</a>
+      </div>
+      <p class="note">The app runs here; a small helper on your PC does the downloading. Windows · Python 3.10+ · built on yt-dlp</p>
+    </div>
+
+    <div class="app" aria-hidden="true">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="addr">127.0.0.1:8130</span></div>
+      <div class="body">
+        <div class="m-input"><span>https://www.youtube.com/watch?v=…</span><b>Download</b></div>
+        <div class="m-opts"><span class="on">Video</span><span>Audio only</span><span>FORMAT<em>MP4</em></span><span>QUALITY<em>1080p HD</em></span></div>
+        <div class="m-job">
+          <div class="m-thumb a"></div>
+          <div class="m-info">
+            <div class="m-title">Mountain timelapse, 4 seasons</div>
+            <div class="m-meta">1080p MP4 · 214.6 MB</div>
+            <div class="m-steps"><i class="p">Fetch</i><i class="n">Video</i><i>Audio</i><i>Merge</i><i>Done</i></div>
+            <div class="m-track"><div class="m-fill"></div></div>
+            <div class="m-stats"><span><b>62%</b>133 MB / 214 MB</span><span>8.4 MB/s · 0:09 left</span></div>
+          </div>
+        </div>
+        <div class="m-job">
+          <div class="m-thumb b"></div>
+          <div class="m-info">
+            <div class="m-title">Live session, full set</div>
+            <div class="m-meta">MP3 320k · 41.2 MB</div>
+            <div class="m-steps"><i class="p">Fetch</i><i class="p">Download</i><i class="p">Convert</i><i class="p">Done</i></div>
+            <div class="m-track"><div class="m-fill done"></div></div>
+            <div class="m-stats"><span><b>100%</b>Saved</span><span>Show in folder</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <span class="eyebrow">Features</span>
+    <h2>Everything on one page.</h2>
+    <p class="sub">Paste, choose, click. Progress, stopping and finding the file all happen in the same window.</p>
+    <div class="bento">
+      <article class="card a">
+        <span class="tag">Formats</span>
+        <h3>Video or audio only</h3>
+        <p>Save the full video, or pull just the sound out as an audio file.</p>
+        <div class="chips"><span>MP4</span><span>MKV</span><span>WebM</span><span>MP3</span><span>M4A</span><span>Opus</span><span>WAV</span><span>FLAC</span></div>
+      </article>
+      <article class="card b">
+        <span class="tag">Quality</span>
+        <h3>The real quality list</h3>
+        <p>Paste a link and it checks what that video actually has, so you only see sizes you can get.</p>
+        <div class="q"><span>Best (1440p)</span><span>1440p 2K</span><span class="sel">1080p HD</span><span>720p HD</span></div>
+      </article>
+      <article class="card c">
+        <span class="tag">Progress</span>
+        <h3>Watch every step</h3>
+        <p>Thumbnail, Fetch → Video → Audio → Merge → Done, plus live speed, size and time left. The progress also shows in the browser tab title.</p>
+      </article>
+      <article class="card d">
+        <span class="tag">Control</span>
+        <h3>Stop anytime</h3>
+        <p>Stop a download and its half-finished files are cleaned up.</p>
+      </article>
+      <article class="card e">
+        <span class="tag">Files</span>
+        <h3>Find it fast</h3>
+        <p>Show in folder highlights the file. Delete file sends it to the Recycle Bin.</p>
+      </article>
+      <article class="card f">
+        <span class="tag">Private</span>
+        <h3>Stays on your computer</h3>
+        <p>No account, no ads, no upload to anyone's server. It only listens on your own PC, and other websites can't start downloads.</p>
+        <div class="chips"><span>127.0.0.1 only</span><span>no tracking</span><span>open source</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="install">
+    <span class="eyebrow">Install</span>
+    <h2>Up and running in a minute.</h2>
+    <p class="sub">Browsers can't save YouTube videos on their own, so the <a href="app/">app</a> talks to a small helper running on your PC. Set it up once. You need <a href="https://www.python.org/downloads/">Python 3.10 or newer</a>. When installing it, tick "Add python.exe to PATH".</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Get the files</h3>
+        <p>Download the ZIP and unzip it anywhere, or clone it.</p>
+        <div class="code"><pre><code>git clone https://github.com/AlonzoNathan/downloader</code></pre><button class="copy" type="button">Copy</button></div>
+      </div>
+      <div class="step">
+        <h3>Install once</h3>
+        <p>In the folder, open PowerShell and run this. It adds yt-dlp, ffmpeg and Deno.</p>
+        <div class="code"><pre><code>python -m pip install -r requirements.txt</code></pre><button class="copy" type="button">Copy</button></div>
+      </div>
+      <div class="step">
+        <h3>Start it, open the app</h3>
+        <p>Double-click <code>start.bat</code> and keep its window open. Then use the <a href="app/">app on this site</a>, or the page it opens. If the browser asks to allow local network access, click Allow.</p>
+        <div class="code"><pre><code>python server.py</code></pre><button class="copy" type="button">Copy</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <span class="eyebrow">FAQ</span>
+    <h2>Questions.</h2>
+    <div class="faq">
+      <details>
+        <summary>Why do I have to run something? Can't it just be a website?</summary>
+        <p>Browsers aren't allowed to save videos from YouTube directly, so a small helper on your PC does the download and the <a href="app/">app page</a> on this site controls it. That also means your downloads never pass through anyone else's server.</p>
+      </details>
+      <details>
+        <summary>It says "Sign in to confirm you're not a bot".</summary>
+        <p>YouTube sometimes asks this, especially after many downloads in a row. Wait a bit, or start it with the sign-in from a browser where you're logged in to YouTube: <code>$env:COOKIES_BROWSER="firefox"; python server.py</code></p>
+      </details>
+      <details>
+        <summary>Where do the files go?</summary>
+        <p>Your Downloads folder, named after the video's title. Use Show in folder on a finished download to jump straight to it.</p>
+      </details>
+      <details>
+        <summary>Why is my 4K MP4 not playing in some apps?</summary>
+        <p>MP4 uses H.264 whenever the quality has it, which plays everywhere. YouTube usually only offers H.264 up to 1080p, so higher qualities come as VP9. VLC and modern browsers play those fine.</p>
+      </details>
+      <details>
+        <summary>Does it work on Mac or Linux?</summary>
+        <p>Downloading does. Show in folder and Delete file use Windows Explorer and the Recycle Bin, so those two buttons are Windows-only for now.</p>
+      </details>
+      <details>
+        <summary>Is downloading allowed?</summary>
+        <p>Only download videos you have the right to save, like your own uploads or content with a permissive license. YouTube's Terms of Service don't allow downloading most videos.</p>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <div class="cta">
+      <div>
+        <h2>Grab it.</h2>
+        <p>Free and open source. Start the helper, then open the app.</p>
+      </div>
+      <div class="btns" style="margin:0">
+        <a class="btn" href="app/">Open the app</a>
+        <a class="btn alt" href="https://github.com/AlonzoNathan/downloader/archive/refs/heads/main.zip">Download the helper</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>YT Downloader · by AlonzoNathan · built on <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a></span>
+    <a href="https://github.com/AlonzoNathan/downloader">GitHub</a>
+  </div>
+</footer>
+
+<script>
+  const btn = document.getElementById('theme');
+  const store = (() => { try { return localStorage; } catch { return {}; } })();
+  const set = t => { document.documentElement.dataset.theme = t; btn.textContent = t === 'light' ? 'Dark' : 'Light'; store.theme = t; };
+  set(store.theme || 'dark');
+  btn.onclick = () => set(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+
+  document.querySelectorAll('.copy').forEach(b => b.onclick = async () => {
+    await navigator.clipboard.writeText(b.previousElementSibling.innerText);
+    b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500);
+  });
+</script>
+</body>
+</html>
