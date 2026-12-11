@@ -2,7 +2,7 @@
 
 A small local web app for downloading videos to your computer. Paste a link, pick the format and quality, and click **Download**. The file goes straight to your Downloads folder.
 
-**Website:** https://alonzonathan.github.io/downloader/ · **App:** https://alonzonathan.github.io/downloader/app/
+**App:** https://alonzonathan.github.io/downloader/
 
 Browsers can't save YouTube videos on their own, so the downloading is done by a small helper (`server.py`, using [yt-dlp](https://github.com/yt-dlp/yt-dlp)) running on your PC. Start the helper, then use the app on the website or at `http://127.0.0.1:8130`. Both are the same page.
 
@@ -33,13 +33,12 @@ Double-click `start.bat`, or:
 python server.py
 ```
 
-Then open the app at https://alonzonathan.github.io/downloader/app/ or http://127.0.0.1:8130. Keep the helper window open while you use it. The first time you use the website version, your browser may ask to allow access to your local network. Click **Allow** so the page can reach the helper.
+Then open the app at https://alonzonathan.github.io/downloader/ or http://127.0.0.1:8130. Keep the helper window open while you use it. The first time you use the website version, your browser may ask to allow access to your local network. Click **Allow** so the page can reach the helper.
 
 ## Project layout
 
 - `server.py`: the helper that does the downloads
-- `docs/index.html`: the landing page (GitHub Pages)
-- `docs/app/index.html`: the app, served both by GitHub Pages and by the helper
+- `docs/index.html`: the app, served both by GitHub Pages and by the helper
 
 ## "Sign in to confirm you're not a bot"
 

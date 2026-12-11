@@ -11,7 +11,7 @@ from pathlib import Path
 import yt_dlp
 
 HERE = Path(__file__).parent
-PAGE = HERE / "docs" / "app" / "index.html"  # same page GitHub Pages serves
+PAGE = HERE / "docs" / "index.html"  # same page GitHub Pages serves
 # websites allowed to drive this helper: itself, and the GitHub Pages copy of the app
 ALLOWED_ORIGINS = {"http://127.0.0.1:8130", "http://localhost:8130", "https://alonzonathan.github.io"}
 DOWNLOADS = Path.home() / "Downloads"
