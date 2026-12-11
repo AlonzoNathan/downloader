@@ -15,7 +15,14 @@ Browsers can't save YouTube videos on their own, so the downloading is done by a
 - **Show in folder**, **Delete file** (to the Recycle Bin) and **Remove** from the list
 - MP4 prefers H.264 when available, so it plays in any player or editor
 
-## Setup (Windows)
+## Easiest: Downloader.exe (Windows)
+
+1. Download [Downloader.exe](https://github.com/AlonzoNathan/downloader/releases/latest/download/Downloader.exe) from Releases. It has the helper, yt-dlp, ffmpeg and Deno built in, so there's nothing else to install.
+2. Double-click it. It opens the app in your browser; keep its window open while you download.
+   - The exe isn't code-signed, so Windows may show "Windows protected your PC". Click **More info → Run anyway**.
+   - It takes a few seconds to start, because it unpacks itself first.
+
+## Run from source
 
 Needs [Python 3.10+](https://www.python.org/downloads/).
 
@@ -25,9 +32,7 @@ python -m pip install -r requirements.txt
 
 This installs yt-dlp, a bundled ffmpeg (to join video and audio and convert audio), and Deno (which yt-dlp needs to read YouTube's formats).
 
-## Run
-
-Double-click `start.bat`, or:
+Then double-click `start.bat`, or:
 
 ```powershell
 python server.py
@@ -39,6 +44,7 @@ Then open the app at https://alonzonathan.github.io/downloader/ or http://127.0.
 
 - `server.py`: the helper that does the downloads
 - `docs/index.html`: the app, served both by GitHub Pages and by the helper
+- `build.bat`: builds `dist\Downloader.exe` (needs `python -m pip install pyinstaller` too)
 
 ## "Sign in to confirm you're not a bot"
 

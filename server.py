@@ -1,16 +1,20 @@
 """Local YouTube downloader: open http://127.0.0.1:8130 (or the GitHub Pages app), paste a link,
 file lands in ~/Downloads.
-Run:  python server.py
+Run:  python server.py   (or Downloader.exe, built with build.bat)
 If YouTube says "Sign in to confirm you're not a bot":
       $env:COOKIES_BROWSER="firefox"; python server.py   (browser where you're logged in to YouTube)
 """
-import gc, glob, json, os, shutil, subprocess, threading, uuid
+import gc, glob, json, os, shutil, subprocess, sys, threading, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 import yt_dlp
 
-HERE = Path(__file__).parent
+FROZEN = getattr(sys, "frozen", False)  # running as Downloader.exe
+HERE = Path(sys._MEIPASS) if FROZEN else Path(__file__).parent
+if FROZEN:  # the exe carries its own deno.exe; yt-dlp looks for it on PATH
+    os.environ["PATH"] = str(HERE) + os.pathsep + os.environ["PATH"]
+APP_URL = "https://alonzonathan.github.io/downloader/"
 PAGE = HERE / "docs" / "index.html"  # same page GitHub Pages serves
 # websites allowed to drive this helper: itself, and the GitHub Pages copy of the app
 ALLOWED_ORIGINS = {"http://127.0.0.1:8130", "http://localhost:8130", "https://alonzonathan.github.io"}
@@ -39,6 +43,9 @@ def base_opts():
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,  # the page shows progress; keep the terminal quiet
+        # trust Windows' certificate store, not certifi's list: antivirus HTTPS scanning (Avast etc.)
+        # adds its own root there, and without it every request fails certificate checks
+        "compat_opts": {"no-certifi"},
         "no_color": True,
         "ffmpeg_location": FFMPEG,
         # YouTube needs a JS runtime to unlock formats; yt-dlp only tries deno by default
@@ -296,7 +303,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Saving to {DOWNLOADS}")
-    print("Open http://localhost:8130")
-    # bound to localhost only, so nothing else on the network can trigger downloads
-    ThreadingHTTPServer(("127.0.0.1", 8130), Handler).serve_forever()
+    try:
+        # bound to localhost only, so nothing else on the network can trigger downloads
+        httpd = ThreadingHTTPServer(("127.0.0.1", 8130), Handler)
+    except OSError:  # port taken: it's most likely already running
+        print("The downloader is already running.")
+        if FROZEN:
+            webbrowser.open(APP_URL)
+        raise SystemExit
+    print(f"Downloader is running. Saving to {DOWNLOADS}")
+    print(f"Use it at {APP_URL} or http://127.0.0.1:8130")
+    print("Keep this window open while you download. Close it to stop.")
+    if FROZEN:
+        webbrowser.open(APP_URL)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
